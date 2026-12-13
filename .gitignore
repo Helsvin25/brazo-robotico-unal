@@ -1,0 +1,8 @@
+﻿.pio/
+build/
+sdkconfig.old
+.venv/
+__pycache__/
+*.pyc
+mod3_dataset_pipeline/dataset/raw/*
+!mod3_dataset_pipeline/dataset/raw/.gitkeep
