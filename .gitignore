@@ -1,8 +1,14 @@
-﻿.pio/
-build/
-sdkconfig.old
+﻿# Entornos virtuales y Python
 .venv/
+venv/
 __pycache__/
 *.pyc
-mod3_dataset_pipeline/dataset/raw/*
-!mod3_dataset_pipeline/dataset/raw/.gitkeep
+
+# Compilaciones PlatformIO y ESP-IDF
+.pio/
+build/
+sdkconfig.old
+
+# Datasets pesados o archivos comprimidos
+dataset_propio/
+*.zip
