@@ -1,9 +1,0 @@
-{
-    "configurations": [
-        {
-            "name": "PlatformIO-S3CAM",
-            "compileCommands": "/mod1_adquisicion_s3cam/compile_commands.json"
-        }
-    ],
-    "version": 4
-}

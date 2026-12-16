@@ -1,14 +1,7 @@
-﻿# Entornos virtuales y Python
-.venv/
-venv/
-__pycache__/
-*.pyc
-
-# Compilaciones PlatformIO y ESP-IDF
 .pio/
-build/
-sdkconfig.old
-
-# Datasets pesados o archivos comprimidos
-dataset_propio/
+.venv/
+__pycache__/
 *.zip
+compile_commands.json
+dataset/
+dataset_propio/
