@@ -1,6 +1,6 @@
 # Brazo Robótico Clasificador MR4GDL — Sistemas Embebidos (UNAL)
 
-**Autores:** José Luis Pulido Fonseca · Helsin Irvin Ttito
+**Autores:** José Luis Pulido Fonseca · Helsvin Irvin Ttito Huayllaro
 
 **Institución:** Universidad Nacional de Colombia (UNAL)
 
