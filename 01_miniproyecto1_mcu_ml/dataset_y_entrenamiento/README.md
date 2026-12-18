@@ -26,3 +26,20 @@ Esta carpeta reúne el flujo completo para la adquisición de imágenes propias,
 
 4. **Prueba de inferencia en PC (`mod7_cuadros_yolo/codigo.py`):**
    - Se conecta a la cámara vía HTTP (`/capture`), carga `model_dataset.tflite` y valida las predicciones en vivo sobre las 4 clases antes del despliegue embebido.
+
+
+## Resultados del Entrenamiento y Cuantización INT8
+
+* **Dataset:** 1,204 imágenes (`964` entrenamiento / `240` validación) en 4 clases: `1_tuerca`, `2_tornillo`, `3_arandela`, `4_fondo`.
+* **Tamaño final del modelo cuantizado (`INT8`):** **`974.1 KB`**
+* **Accuracy real cuantizado (`INT8`):** **`88.33%`** (`212 / 240` aciertos)
+
+### Matriz de Confusión (INT8 - 128x128)
+
+![Matriz de Confusión INT8](matriz_confusion_int8.png)
+
+### Lectura rápida de resultados
+* **`1_tuerca`:** 51 aciertos, 1 confundida con `2_tornillo` y 5 con `4_fondo`.
+* **`2_tornillo`:** 45 aciertos, 6 confundidos con `1_tuerca` y 2 con `4_fondo`.
+* **`3_arandela`:** 56 aciertos, 8 confundidas con `1_tuerca` y 1 con `4_fondo` (100% de precisión: ningún otro objeto se clasificó erróneamente como arandela).
+* **`4_fondo`:** 60 aciertos y 5 falsos positivos hacia `2_tornillo`.
