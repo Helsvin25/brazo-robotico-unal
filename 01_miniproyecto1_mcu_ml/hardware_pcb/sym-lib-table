@@ -1,0 +1,5 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "ESP32-P4_MODULE") (type "KiCad") (uri "${KIPRJMOD}/Librerias/Simbolos/ESP32-P4_MODULE.kicad_sym") (options "") (descr ""))
+	(lib (name "DRV8873SPWPR") (type "KiCad") (uri "${KIPRJMOD}/Librerias/Simbolos/DRV8873SPWPR.kicad_sym") (options "") (descr ""))
+)
