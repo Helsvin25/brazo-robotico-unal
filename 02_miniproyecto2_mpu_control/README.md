@@ -6,8 +6,8 @@ Esta etapa integra la comunicación inalámbrica entre la **MPU (Raspberry Pi 5)
 
 > Reemplaza el enlace de abajo con la URL de tu video (YouTube, Google Drive o Vimeo):
 
-* **Demo de funcionamiento (Miniproyecto 2):** [Ver video demostrativo]((https://drive.google.com/file/d/1oyWaK3cExEdURkZO7sDxmjeYOKcu8Jo1/view?usp=sharing))
-
+* **Demo de funcionamiento (Miniproyecto 2):** [Ver video demostrativo]([(https://drive.google.com/file/d/1oyWaK3cExEdURkZO7sDxmjeYOKcu8Jo1/view?usp=sharing)])
+0
 ---
 
 ## Estructura de la Carpeta
