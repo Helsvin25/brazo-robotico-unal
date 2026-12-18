@@ -1,211 +1,140 @@
-import os
-import shutil
-import zipfile
+import cv2
 import numpy as np
-import tensorflow as tf
-from tensorflow.keras import layers, models
-from sklearn.metrics import classification_report, confusion_matrix
-import matplotlib.pyplot as plt
-import seaborn as sns
+import requests
+import os
+import time
+import zipfile
 
 # ==============================================================================
-# 1. DESCOMPRIMIR DATASET LIMPIO
+# 1. CONFIGURACION DE RED (HOTSPOT 'raspi' / ESP32-CAM)
 # ==============================================================================
-ZIP_PATH = "dataset_propio.zip"
-EXTRACT_DIR = "/content/dataset"
+ESP32_IP = input("Ingresa la IP de la ESP32-CAM [Enter = 10.42.0.50]: ").strip() or "10.42.0.50"
+BASE_URL = f"http://{ESP32_IP}"
+CAPTURE_URL = f"{BASE_URL}/capture"
 
-if os.path.exists(EXTRACT_DIR):
-    shutil.rmtree(EXTRACT_DIR)
+# Directorio de salida para las 4 clases actuales
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.join(SCRIPT_DIR, "dataset_propio")
+ZIP_PATH = os.path.join(SCRIPT_DIR, "dataset_propio.zip")
 
-if not os.path.exists(ZIP_PATH):
-    raise FileNotFoundError("No se encontro 'dataset_propio.zip'. Subelo al panel izquierdo de Colab.")
+CLASES = {
+    ord('1'): "1_tuerca",
+    ord('2'): "2_tornillo",
+    ord('3'): "3_arandela",
+    ord('4'): "4_fondo",
+}
 
-with zipfile.ZipFile(ZIP_PATH, "r") as z:
-    z.extractall(EXTRACT_DIR)
+for nombre in CLASES.values():
+    os.makedirs(os.path.join(BASE_DIR, nombre), exist_ok=True)
 
-subfolders = [f.path for f in os.scandir(EXTRACT_DIR) if f.is_dir() and not f.name.startswith("__")]
-DATA_DIR = subfolders[0] if len(subfolders) == 1 else EXTRACT_DIR
-print(f"[INFO] Directorio raiz de clases: {DATA_DIR}")
 
-IMG_SIZE = (128, 128)
-BATCH_SIZE = 32
-SEED = 42
+def contar_imagenes():
+    """Cuenta las imagenes actuales por clase."""
+    conteo = {}
+    for nombre in CLASES.values():
+        carpeta = os.path.join(BASE_DIR, nombre)
+        conteo[nombre] = len([
+            f for f in os.listdir(carpeta)
+            if f.lower().endswith((".jpg", ".jpeg", ".png"))
+        ])
+    return conteo
 
-# ==============================================================================
-# 2. PREPROCESAMIENTO GEOMETRICO IDENTICO AL ESP32-CAM / ESP32-P4
-# ==============================================================================
-def preprocesar_geometria(image, label):
-    # Mismo recorte central del 80% (192x192 sobre 240x240) y reescalado a 128x128
-    image = tf.image.central_crop(image, central_fraction=0.80)
-    image = tf.image.resize(image, IMG_SIZE, method="area")
-    return image, label
 
-train_raw = tf.keras.utils.image_dataset_from_directory(
-    DATA_DIR, validation_split=0.2, subset="training", seed=SEED,
-    image_size=(240, 240), batch_size=BATCH_SIZE
-)
-val_raw = tf.keras.utils.image_dataset_from_directory(
-    DATA_DIR, validation_split=0.2, subset="validation", seed=SEED,
-    image_size=(240, 240), batch_size=BATCH_SIZE
-)
+def empaquetar_zip():
+    """Comprime la carpeta dataset_propio en dataset_propio.zip para Google Colab."""
+    total = 0
+    with zipfile.ZipFile(ZIP_PATH, "w", zipfile.ZIP_DEFLATED) as z:
+        for nombre in CLASES.values():
+            carpeta = os.path.join(BASE_DIR, nombre)
+            for archivo in os.listdir(carpeta):
+                if archivo.lower().endswith((".jpg", ".jpeg", ".png")):
+                    ruta_completa = os.path.join(carpeta, archivo)
+                    ruta_relativa = os.path.join("dataset_propio", nombre, archivo)
+                    z.write(ruta_completa, ruta_relativa)
+                    total += 1
+    print(f"[OK] Dataset comprimido en '{ZIP_PATH}' ({total} imagenes en total).")
 
-class_names = train_raw.class_names
-NUM_CLASSES = len(class_names)
-print("ORDEN DE CLASES:", class_names)
-
-# Aumento de datos realista para piezas metalicas bajo lente OV2640
-data_aug = tf.keras.Sequential([
-    layers.RandomFlip("horizontal_and_vertical"),
-    layers.RandomRotation(0.5),
-    layers.RandomTranslation(0.10, 0.10),
-    layers.RandomZoom(0.18),
-    layers.RandomBrightness(0.22),
-    layers.RandomContrast(0.22),
-])
-
-AUTOTUNE = tf.data.AUTOTUNE
-train_base = train_raw.map(preprocesar_geometria, num_parallel_calls=AUTOTUNE).cache()
-val_ds = val_raw.map(preprocesar_geometria, num_parallel_calls=AUTOTUNE).cache().prefetch(AUTOTUNE)
-
-def to_one_hot(x, y):
-    return x, tf.one_hot(y, depth=NUM_CLASSES)
-
-train_ds = (
-    train_base
-    .shuffle(800)
-    .map(lambda x, y: (data_aug(x, training=True), y), num_parallel_calls=AUTOTUNE)
-    .map(to_one_hot, num_parallel_calls=AUTOTUNE)
-    .prefetch(AUTOTUNE)
-)
-val_oh = val_ds.map(to_one_hot, num_parallel_calls=AUTOTUNE)
 
 # ==============================================================================
-# 3. ARQUITECTURA MOBILENETV2 (ALPHA=0.50) OPTIMIZADA PARA ESP32-P4
+# 2. BUCLE DE ADQUISICION EN VIVO DESDE /capture
 # ==============================================================================
-base_model = tf.keras.applications.MobileNetV2(
-    input_shape=(128, 128, 3),
-    include_top=False,
-    weights="imagenet",
-    alpha=0.50
-)
-base_model.trainable = False
+print("\n========================================================")
+print("  ADQUISICION DE DATASET - ESP32-CAM (HOTSPOT 'raspi')")
+print("========================================================")
+print(f"Conectando a: {CAPTURE_URL}")
+print("Controles en la ventana de video:")
+print("  [1] Guardar en 1_tuerca")
+print("  [2] Guardar en 2_tornillo")
+print("  [3] Guardar en 3_arandela")
+print("  [4] Guardar en 4_fondo")
+print("  [z] Generar dataset_propio.zip")
+print("  [q] Salir y empaquetar zip automaticamente")
+print("========================================================\n")
 
-inputs = layers.Input(shape=(128, 128, 3))
-x = tf.keras.applications.mobilenet_v2.preprocess_input(inputs)  # [0, 255] -> [-1, 1]
-x = base_model(x, training=False)
-x = layers.GlobalAveragePooling2D()(x)
-x = layers.Dropout(0.35)(x)
-outputs = layers.Dense(
-    NUM_CLASSES,
-    activation="softmax",
-    kernel_regularizer=tf.keras.regularizers.l2(1e-4)
-)(x)
+sesion = requests.Session()
+conteo = contar_imagenes()
+ultimo_msg = "Listo para capturar"
+ultimo_msg_t = time.time()
 
-model = models.Model(inputs, outputs)
+while True:
+    try:
+        resp = sesion.get(CAPTURE_URL, timeout=3.0)
+        if resp.status_code != 200:
+            print(f"[WARN] HTTP {resp.status_code} desde {CAPTURE_URL}")
+            time.sleep(0.2)
+            continue
 
-# FASE 1: Entrenamiento del cabezal denso
-model.compile(
-    optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
-    loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.05),
-    metrics=["accuracy"]
-)
-print("\n[FASE 1] Entrenando cabezal de clasificacion...")
-model.fit(train_ds, validation_data=val_oh, epochs=15)
+        arr = np.frombuffer(resp.content, dtype=np.uint8)
+        frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if frame is None:
+            continue
 
-# FASE 2: Fine-tuning de capas profundas para texturas metalicas
-base_model.trainable = True
-for layer in base_model.layers[:-45]:
-    layer.trainable = False
+    except requests.exceptions.RequestException:
+        print(f"[ERROR] Sin respuesta de {CAPTURE_URL}. Reintentando...")
+        time.sleep(0.5)
+        continue
 
-model.compile(
-    optimizer=tf.keras.optimizers.Adam(learning_rate=3e-5),
-    loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.05),
-    metrics=["accuracy"]
-)
-callbacks = [
-    tf.keras.callbacks.EarlyStopping(monitor="val_accuracy", patience=7, restore_best_weights=True),
-    tf.keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.5, patience=3, min_lr=1e-6)
-]
-print("\n[FASE 2] Fine-tuning de caracteristicas...")
-model.fit(train_ds, validation_data=val_oh, epochs=30, callbacks=callbacks)
+    # Vista previa con recuadro guia del recorte central del 80%
+    vista = frame.copy()
+    h, w = vista.shape[:2]
+    margin_x = int(w * 0.10)
+    margin_y = int(h * 0.10)
+    cv2.rectangle(vista, (margin_x, margin_y), (w - margin_x, h - margin_y), (0, 255, 0), 1)
 
-# ==============================================================================
-# 4. CUANTIZACION COMPLETA INT8 Y EVALUACION DE PRECISION REAL
-# ==============================================================================
-def representative_dataset():
-    for images, _ in train_base.take(20):
-        for img in images:
-            yield [tf.expand_dims(tf.cast(img, tf.float32), axis=0)]
+    # Mostrar contadores por clase en pantalla
+    y_txt = 20
+    for tecla, nombre in CLASES.items():
+        texto = f"[{chr(tecla)}] {nombre}: {conteo[nombre]}"
+        cv2.putText(vista, texto, (8, y_txt), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1, cv2.LINE_AA)
+        y_txt += 18
 
-converter = tf.lite.TFLiteConverter.from_keras_model(model)
-converter.optimizations = [tf.lite.Optimize.DEFAULT]
-converter.representative_dataset = representative_dataset
-converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-converter.inference_input_type = tf.int8
-converter.inference_output_type = tf.int8
+    if time.time() - ultimo_msg_t < 1.5:
+        cv2.putText(vista, ultimo_msg, (8, h - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1, cv2.LINE_AA)
 
-tflite_quant_model = converter.convert()
+    cv2.imshow("Captura Dataset ESP32-CAM", vista)
+    key = cv2.waitKey(1) & 0xFF
 
-tflite_filename = "model_fasteners_int8.tflite"
-with open(tflite_filename, "wb") as f:
-    f.write(tflite_quant_model)
+    if key in CLASES:
+        clase = CLASES[key]
+        nombre_archivo = f"{clase}_{int(time.time() * 1000)}.jpg"
+        ruta_salida = os.path.join(BASE_DIR, clase, nombre_archivo)
+        cv2.imwrite(ruta_salida, frame)
+        conteo[clase] += 1
+        ultimo_msg = f"Guardado: {clase}/{nombre_archivo}"
+        ultimo_msg_t = time.time()
+        print(f"[OK] {ultimo_msg} (total {clase}: {conteo[clase]})")
 
-# Verificacion exacta usando el interprete INT8
-interpreter = tf.lite.Interpreter(model_path=tflite_filename)
-interpreter.allocate_tensors()
-in_det = interpreter.get_input_details()[0]
-out_det = interpreter.get_output_details()[0]
-in_scale, in_zp = in_det["quantization"]
-out_scale, out_zp = out_det["quantization"]
+    elif key == ord('z'):
+        empaquetar_zip()
+        ultimo_msg = "dataset_propio.zip actualizado"
+        ultimo_msg_t = time.time()
 
-print(f"\n[CUANTIZACION] Input -> scale: {in_scale:.6f}, zp: {in_zp}")
-print(f"[CUANTIZACION] Output -> scale: {out_scale:.6f}, zp: {out_zp}")
+    elif key == ord('q'):
+        break
 
-y_true, y_pred = [], []
-for imgs, lbls in val_ds:
-    for img, lbl in zip(imgs.numpy(), lbls.numpy()):
-        q_img = np.clip(np.round(img / in_scale + in_zp), -128, 127).astype(np.int8)
-        interpreter.set_tensor(in_det["index"], np.expand_dims(q_img, 0))
-        interpreter.invoke()
-        pred = np.argmax(interpreter.get_tensor(out_det["index"])[0])
-        y_true.append(int(lbl))
-        y_pred.append(int(pred))
+cv2.destroyAllWindows()
+sesion.close()
 
-acc_int8 = 100.0 * np.mean(np.array(y_true) == np.array(y_pred))
-print(f"\n[RESULTADO INT8] Accuracy real cuantizado: {acc_int8:.2f}% ({np.sum(np.array(y_true)==np.array(y_pred))}/{len(y_true)})")
-print(classification_report(y_true, y_pred, target_names=class_names))
-
-plt.figure(figsize=(6, 5))
-sns.heatmap(confusion_matrix(y_true, y_pred), annot=True, fmt="d", cmap="Blues",
-            xticklabels=class_names, yticklabels=class_names)
-plt.xlabel("Prediccion INT8")
-plt.ylabel("Real")
-plt.title("Matriz de Confusion INT8 (128x128)")
-plt.show()
-
-# ==============================================================================
-# 5. EXPORTAR CABECERA C++ (.H) PARA ESP32-P4
-# ==============================================================================
-hex_array = ", ".join(f"0x{b:02x}" for b in tflite_quant_model)
-c_header = f"""#ifndef MODEL_FASTENERS_INT8_H
-#define MODEL_FASTENERS_INT8_H
-
-// Resolucion: 128x128x3 | Cuantizacion: INT8
-// Clases: {', '.join(class_names)}
-alignas(16) const unsigned char model_fasteners_int8_tflite[] = {{
-  {hex_array}
-}};
-const unsigned int model_fasteners_int8_tflite_len = {len(tflite_quant_model)};
-
-#endif
-"""
-
-header_filename = "model_fasteners_int8.h"
-with open(header_filename, "w") as f:
-    f.write(c_header)
-
-print(f"[OK] Tamano final del modelo: {len(tflite_quant_model)/1024:.1f} KB")
-
-from google.colab import files
-files.download(header_filename)
-files.download(tflite_filename)
+# Empaquetar automaticamente al cerrar si hay imagenes
+if sum(conteo.values()) > 0:
+    empaquetar_zip()
