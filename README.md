@@ -14,8 +14,8 @@ Sistema embebido autónomo de clasificación de piezas mecánicas (**tuercas, to
 
 | Demostración | Enlace a Google Drive | Contenido Mostrado |
 | --- | --- | --- |
-| **1. Red Neuronal Embebida (TinyML INT8)** | `[Ver Video 1 — Red Neuronal en Vivo (Google Drive)](https://drive.google.com/file/d/16aaXkN9mwx9jtySgq7pf3mHcFK7zt6JY/view?usp=sharing)` | Captura inalámbrica desde la cámara (`10.42.0.50/capture`), monitor web embebido en el ESP32-P4 (`http://<IP_P4>/`), inferencia en tiempo real de las 4 clases (`1_tuerca`, `2_tornillo`, `3_arandela`, `4_fondo`), latencia en milisegundos y validación por consenso de 3 cuadros consecutivos. |
-| **2. Funcionamiento General del Sistema** | `[Ver Video 2 — Funcionamiento General MR4GDL (Google Drive)](PEGAR_ENLACE_DRIVE_FUNCIONAMIENTO_GENERAL)` | Encendido de la PCB personalizada (`Tarjeta_de_Control_MR4gdl`), inicialización SPI de los 5 drivers `DRV8873S`, calibración automática de corriente (`IPROPI`), enlace Wi-Fi al Access Point `raspi` en la Raspberry Pi 5, movimiento controlado de los ejes con encoders y accionamiento del efector final. |
+| **1. Red Neuronal Embebida (TinyML INT8)** | [Ver Video 1](https://drive.google.com/file/d/16aaXkN9mwx9jtySgq7pf3mHcFK7zt6JY/view?usp=sharing) | Captura inalámbrica desde la cámara (`10.42.0.50/capture`), monitor web embebido en el ESP32-P4 (`http://<IP_P4>/`), inferencia en tiempo real de las 4 clases (`1_tuerca`, `2_tornillo`, `3_arandela`, `4_fondo`), latencia en milisegundos y validación por consenso de 3 cuadros consecutivos. |
+| **2. Funcionamiento General del Sistema** | [Ver Video 2](https://drive.google.com/file/d/13iFJ-a_S4Ij5aXIiYcgj-VJ1y2m4OPsO/view?usp=sharing) | Encendido de la PCB personalizada (`Tarjeta_de_Control_MR4gdl`), inicialización SPI de los 5 drivers `DRV8873S`, calibración automática de corriente (`IPROPI`), enlace Wi-Fi al Access Point `raspi` en la Raspberry Pi 5, movimiento controlado de los ejes con encoders y accionamiento del efector final. |
 
 ---
 
@@ -353,6 +353,3 @@ La auditoría de integración entre el código de visión (Core 0) y el controla
 
 Como fase de proyección dentro de la arquitectura cliente-servidor del curso, el firmware del ESP32-P4 y el entorno Linux de la Raspberry Pi 5 quedan estructurados para operar bajo **ROS 2** mediante dos paquetes (`strelet_w4_description` con URDF/mallas STL para visualización en **RViz2**, y `strelet_w4_control` con los nodos `wifi_bridge`, `ik_node`, `ik_cli` y `strelet_commander`). En este esquema, el módulo `WifiBridge` en el ESP32-P4 intercambia datagramas **UDP** de baja latencia (puerto `8888` para consignas `Q`, `JV`, `PING`, `CMD` con *watchdog* de seguridad de `2 s`, y puerto `8889` para telemetría de encoders y corrientes a `25 Hz`), delegando la planificación de alto nivel a la Raspberry Pi 5 mientras el ESP32-P4 mantiene el control determinista local y la seguridad eléctrica.
 
----
-
-¿Quieres que te ajuste algún dato específico (por ejemplo, las métricas de exactitud o latencia promedio en milisegundos que obtuvieron en el video de la red neuronal) o prefieres que también te genere una versión en PDF lista para entregar?
